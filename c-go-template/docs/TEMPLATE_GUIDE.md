@@ -197,6 +197,9 @@ type FileUploader interface {
 
 ## Phase 2: Add Your First Feature
 
+> **Outdated:** the walkthrough below predates the current scaffold. Follow
+> "Adding a New Feature (Module)" in [README.md](README.md) instead.
+
 ### Step-by-step example: Create a "Projects" module
 
 #### Step 1: Create the directory structure
@@ -561,7 +564,7 @@ func (s *service) ListAll(db *gorm.DB) ([]ProjectDTO, error) {
 ```bash
 # .env
 MULTI_TENANT_ENABLED=true
-DEFAULT_TENANT_ID=your-tenant-uuid
+DEFAULT_TENANT_SLUG=default
 ```
 
 All queries scoped by tenant_id. Add new tenants by inserting into the `tenants` table.
@@ -571,10 +574,10 @@ All queries scoped by tenant_id. Add new tenants by inserting into the `tenants`
 ```bash
 # .env
 MULTI_TENANT_ENABLED=false
-DEFAULT_TENANT_ID=default
+DEFAULT_TENANT_SLUG=default
 ```
 
-TenantMiddleware becomes a no-op. No WHERE tenant_id clauses needed.
+Everything belongs to the default tenant, which is created at startup.
 
 ### Email Configuration
 

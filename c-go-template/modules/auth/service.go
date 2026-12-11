@@ -11,6 +11,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// ErrEmailTaken is returned by Register when the email already exists in the tenant.
+var ErrEmailTaken = errors.New("email already registered")
+
 // Service defines authentication operations.
 type Service interface {
 	Login(db *gorm.DB, email, password string) (*LoginResponse, error)
@@ -31,13 +34,12 @@ func NewService(app *global.App) Service {
 }
 
 // Login authenticates a user by email and password within a tenant context.
-// Retrieves user with role and permissions, verifies password, and generates JWT with tenant_id.
+// Verifies the password and generates a JWT with tenant_id.
 func (s *service) Login(db *gorm.DB, email, password string) (*LoginResponse, error) {
 	s.app.Logger.Infof("Login attempt: %s", email)
 	var user models.User
 
-	// Preload role and permissions for RBAC
-	err := db.Preload("Role.Permissions").Where("email = ?", email).First(&user).Error
+	err := db.Where("email = ?", email).First(&user).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			s.app.Logger.Warnf("User not found: %s", email)
@@ -88,7 +90,7 @@ func (s *service) Register(db *gorm.DB, email, password, firstName, lastName str
 	var existingUser models.User
 	if err := db.Where("email = ?", email).First(&existingUser).Error; err == nil {
 		s.app.Logger.Warnf("User already exists: %s", email)
-		return nil, errors.New("email already registered")
+		return nil, ErrEmailTaken
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
@@ -114,9 +116,6 @@ func (s *service) Register(db *gorm.DB, email, password, firstName, lastName str
 		s.app.Logger.Errorf("Failed to create user: %v", err)
 		return nil, errors.New("registration failed")
 	}
-
-	// Preload role for response
-	db.Preload("Role.Permissions").First(&user, user.ID)
 
 	// Generate JWT
 	token, err := s.generateJWT(&user, user.TenantID)

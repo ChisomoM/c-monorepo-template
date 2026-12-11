@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,4 +30,22 @@ func (b *BaseModel) BeforeCreate(tx *gorm.DB) (err error) {
 type TenantBaseModel struct {
 	BaseModel
 	TenantID string `json:"tenant_id" gorm:"index;not null"`
+}
+
+// TenantIDKey is the GORM session setting that holds the current tenant.
+// It is set by db.ForTenant.
+const TenantIDKey = "tenant_id"
+
+// BeforeCreate stamps new records with the tenant of the current session,
+// overriding any value supplied by the caller.
+func (t *TenantBaseModel) BeforeCreate(tx *gorm.DB) error {
+	if value, ok := tx.Get(TenantIDKey); ok {
+		if id, ok := value.(string); ok {
+			t.TenantID = id
+		}
+	}
+	if t.TenantID == "" {
+		return errors.New("tenant_id is required: use a tenant-scoped database session")
+	}
+	return t.BaseModel.BeforeCreate(tx)
 }

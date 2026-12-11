@@ -49,7 +49,7 @@ new-module:
 	@find modules/$(NAME)/ -type f -exec sed -i 's/MODULENAME/$(NAME)/g' {} +
 	@echo "Created new module: modules/$(NAME)/"
 	@echo "Next steps:"
-	@echo "  1. Edit modules/$(NAME)/service.go - implement business logic"
-	@echo "  2. Edit modules/$(NAME)/handler.go - implement HTTP handlers"
-	@echo "  3. Register routes in routes/routes.go"
-	@echo "  4. Add models in models/$(NAME).go if needed"
+	@echo "  1. In main.go, add &$(NAME).Item{} to moduleModels"
+	@echo "  2. In main.go, add $(NAME).Permissions to modulePermissions"
+	@echo "  3. In main.go, call $(NAME).RegisterRoutes (see the comment there)"
+	@echo "  4. Add your own fields in modules/$(NAME)/models.go"

@@ -49,16 +49,24 @@ func main() {
 	}
 	defer db.Close()
 
+	// Feature modules: list their models and permissions here.
+	// e.g. moduleModels = []interface{}{&projects.Item{}}
+	//      modulePermissions = projects.Permissions
+	var moduleModels []interface{}
+	var modulePermissions []string
+
 	// Run AutoMigrate (alternatively, implement file-based SQL migrations in db/migrations/)
-	if err := db.AutoMigrate(db.GetDB(), sugar); err != nil {
+	if err := db.AutoMigrate(db.GetDB(), sugar, moduleModels...); err != nil {
 		sugar.Fatalf("AutoMigrate failed: %v", err)
 	}
 
-	// Seed default roles for the default tenant (if multi-tenancy enabled)
-	if cfg.MultiTenantEnabled && cfg.DefaultTenantID != "" {
-		if err := db.SeedDefaultRoles(db.GetDB(), cfg.DefaultTenantID, sugar); err != nil {
-			sugar.Warnf("Failed to seed default roles: %v", err)
-		}
+	// The default tenant and its roles are needed in single and multi-tenant mode.
+	defaultTenantID, err := db.EnsureDefaultTenant(db.GetDB(), cfg.DefaultTenantSlug)
+	if err != nil {
+		sugar.Fatalf("Failed to create default tenant: %v", err)
+	}
+	if err := db.SeedDefaultRoles(db.GetDB(), defaultTenantID, sugar, modulePermissions...); err != nil {
+		sugar.Fatalf("Failed to seed default roles: %v", err)
 	}
 
 	// Initialize infrastructure services
@@ -98,22 +106,23 @@ func main() {
 		return c.JSON(200, map[string]string{"status": "ok"})
 	})
 
-	// Public routes (auth group, no TenantMiddleware)
-	publicAPI := e.Group("/api/v1/auth")
-	routes.SetupAuthRoutes(publicAPI, authHandler)
-
-	// ControlHub routes (platform-level, separate from tenant auth)
-	routes.SetupControlHubRoutes(e, controlhubHandler, cfg)
-
-	// Protected routes (with JWT + Tenant middleware)
-	api := e.Group("/api/v1", middleware.JWTMiddleware(cfg))
-
-	// Attach tenant middleware
 	tenantCfg := middleware.TenantConfig{
 		DB:                 db.GetDB(),
 		Logger:             sugar,
 		MultiTenantEnabled: cfg.MultiTenantEnabled,
+		DefaultTenantID:    defaultTenantID,
+		DefaultTenantSlug:  cfg.DefaultTenantSlug,
 	}
+
+	// Public routes (no JWT; tenant comes from the X-Tenant header or the default)
+	publicAPI := e.Group("/api/v1/auth", middleware.PublicTenantMiddleware(tenantCfg))
+	routes.SetupAuthRoutes(publicAPI, authHandler)
+
+	// ControlHub routes (platform-level, separate from tenant auth)
+	routes.SetupControlHubRoutes(e, controlhubHandler, cfg, db.GetDB())
+
+	// Protected routes (with JWT + Tenant middleware)
+	api := e.Group("/api/v1", middleware.JWTMiddleware(cfg))
 	api.Use(middleware.TenantMiddleware(tenantCfg))
 
 	// Attach audit middleware for state-changing requests
@@ -122,6 +131,12 @@ func main() {
 	// Register protected routes
 	routes.SetupUserRoutes(api, usersHandler)
 	routes.SetupRBACRoutes(api, rbacHandler)
+
+	// Feature modules: register their routes here, e.g.
+	//   require := func(codes ...string) echo.MiddlewareFunc {
+	//       return middleware.RBACMiddleware(db.GetDB(), sugar, codes...)
+	//   }
+	//   projects.RegisterRoutes(api, projects.NewHandler(projects.NewService(app)), require)
 
 	// Start server with graceful shutdown
 	go func() {

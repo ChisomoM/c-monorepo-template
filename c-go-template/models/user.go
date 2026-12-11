@@ -9,7 +9,7 @@ import (
 // User represents a system user with authentication and role assignment.
 type User struct {
 	TenantBaseModel
-	Email               string                   `json:"email" gorm:"uniqueIndex:idx_tenant_email"`
+	Email               string                   `json:"email" gorm:"not null"` // unique per tenant, see db.AutoMigrate
 	PasswordHash        string                   `json:"-"`
 	FirstName           string                   `json:"first_name"`
 	LastName            string                   `json:"last_name"`
@@ -20,10 +20,9 @@ type User struct {
 
 // Role represents a collection of permissions that can be assigned to users.
 type Role struct {
-	BaseModel
-	TenantID    string       `json:"tenant_id" gorm:"index;not null"`
+	TenantBaseModel
 	Name        string       `json:"name"`
-	Slug        string       `json:"slug" gorm:"uniqueIndex:idx_tenant_role_slug"`
+	Slug        string       `json:"slug" gorm:"not null"` // unique per tenant
 	Description string       `json:"description" gorm:"type:text"`
 	IsSystem    bool         `json:"is_system" gorm:"default:false"` // Read-only system role
 	Permissions []Permission `json:"permissions,omitempty" gorm:"many2many:role_permissions;"`
@@ -32,9 +31,8 @@ type Role struct {
 // Permission represents a granular action that can be performed in the system.
 // Code format: "resource.action" (e.g., "documents.create", "users.export")
 type Permission struct {
-	BaseModel
-	Code        string `json:"code" gorm:"uniqueIndex:idx_tenant_permission_code"`
-	TenantID    string `json:"tenant_id" gorm:"index;not null"`
+	TenantBaseModel
+	Code        string `json:"code" gorm:"not null"` // unique per tenant
 	Description string `json:"description" gorm:"type:text"`
 	Category    string `json:"category"` // e.g., "documents", "users", "admin"
 }

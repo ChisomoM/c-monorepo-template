@@ -8,5 +8,5 @@ type Tenant struct {
 	Slug        string `json:"slug" gorm:"uniqueIndex"`
 	Description string `json:"description" gorm:"type:text"`
 	IsActive    bool   `json:"is_active" gorm:"default:true"`
-	Metadata    string `json:"metadata" gorm:"type:jsonb"` // Custom tenant config
+	Metadata    string `json:"metadata" gorm:"type:jsonb;default:'{}'"` // Custom tenant config
 }

@@ -9,6 +9,7 @@ import (
 	config "backend/pkg"
 
 	"github.com/labstack/echo/v4"
+	"gorm.io/gorm"
 )
 
 // SetupAuthRoutes registers public authentication routes.
@@ -22,10 +23,10 @@ func SetupAuthRoutes(g *echo.Group, handler auth.Handler) {
 
 // SetupControlHubRoutes registers ControlHub routes (platform-level, not tenant-scoped).
 // These routes are separate from tenant routes and should be registered at the root Echo level.
-func SetupControlHubRoutes(e *echo.Echo, handler controlhub.Handler, cfg *config.Config) {
+func SetupControlHubRoutes(e *echo.Echo, handler controlhub.Handler, cfg *config.Config, database *gorm.DB) {
 	// ControlHub Auth — completely separate from tenant auth
 	// Uses /controlhub/auth path (without /api/v1) to distinguish from tenant auth
-	auth := e.Group("/controlhub/auth")
+	auth := e.Group("/controlhub/auth", middleware.PlatformDB(database))
 	{
 		auth.POST("/login", handler.LoginCompanyAdmin)
 		auth.POST("/refresh", handler.RefreshToken)

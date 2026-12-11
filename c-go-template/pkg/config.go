@@ -20,7 +20,7 @@ type Config struct {
 
 	// Multi-tenancy
 	MultiTenantEnabled bool
-	DefaultTenantID    string
+	DefaultTenantSlug  string
 
 	// Database
 	DBHost     string
@@ -67,7 +67,7 @@ func Load() (*Config, error) {
 		Port:               getEnv("APP_PORT", "8080"),
 		Env:                getEnv("APP_ENV", "development"),
 		MultiTenantEnabled: getEnvBool("MULTI_TENANT_ENABLED", true),
-		DefaultTenantID:    getEnv("DEFAULT_TENANT_ID", ""),
+		DefaultTenantSlug:  getEnv("DEFAULT_TENANT_SLUG", "default"),
 		DBHost:             getEnv("DB_HOST", "localhost"),
 		DBPort:             getEnv("DB_PORT", "5432"),
 		DBUsername:         getEnv("DB_USERNAME", "postgres"),

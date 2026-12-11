@@ -86,10 +86,12 @@ For non-SaaS projects, disable multi-tenancy:
 ```bash
 # .env
 MULTI_TENANT_ENABLED=false
-DEFAULT_TENANT_ID=default
+DEFAULT_TENANT_SLUG=default
 ```
 
-TenantMiddleware becomes a no-op; all queries work on the full database.
+Everything belongs to the default tenant, which is created at startup. In
+multi-tenant mode, `register` and `login` pick a tenant with the `X-Tenant: <slug>`
+header and fall back to the default one.
 
 ---
 
@@ -116,50 +118,54 @@ This template uses **two separate authentication contexts**:
 
 ## Adding a New Feature (Module)
 
-### Step 1: Create module directory
+The scaffold in `modules/_template/` is a working CRUD module: database model,
+tenant isolation, input validation and a permission check on every route.
+
+### Step 1: Generate the module
 
 ```bash
-mkdir -p modules/projects
+make new-module NAME=projects
 ```
 
-### Step 2: Copy template scaffold
+Without `make`: copy `modules/_template/` to `modules/projects/` and replace
+`MODULENAME` with `projects` in every file. The name must be a valid Go package
+name (lower-case letters, no hyphens).
 
-```bash
-cp -r modules/_template/* modules/projects/
-```
+### Step 2: Wire it up in `main.go`
 
-### Step 3: Update package names and business logic
-
-Replace `MODULENAME` with `projects` in all files.
-
-### Step 4: Implement service methods
+Import `backend/modules/projects`, then:
 
 ```go
-// modules/projects/service.go
-func (s *service) Create(db *gorm.DB, req CreateRequest) (*ResponseDTO, error) {
-    project := &models.Project{
-        TenantID: tenantID,  // Automatically scoped by middleware
-        Name: req.Name,
-        // ... other fields
-    }
-    return db.Create(project).Error
+// where moduleModels and modulePermissions are declared
+moduleModels := []interface{}{&projects.Item{}}
+modulePermissions := projects.Permissions
+
+// after the other protected routes
+require := func(codes ...string) echo.MiddlewareFunc {
+    return middleware.RBACMiddleware(db.GetDB(), sugar, codes...)
 }
+projects.RegisterRoutes(api, projects.NewHandler(projects.NewService(app)), require)
 ```
 
-### Step 5: Register routes
+With more than one module, append each module's models and permissions to the
+two lists.
 
-```go
-// main.go
-projectsHandler := projects.NewHandler(projects.NewService(app))
-routes.SetupProjectRoutes(api, projectsHandler)
+### Step 3: Make it yours
 
-// routes/routes.go
-func SetupProjectRoutes(g *echo.Group, h projects.Handler) {
-    g.POST("/projects", h.Create, middleware.RBACMiddleware(db.GetDB(), logger, "projects.create"))
-    g.GET("/projects", h.List)
-    // ...
-}
+Rename `Item` and add fields in `models.go`. You never need to set or filter by
+`tenant_id`: the `db` passed to your service already does both.
+
+### Roles
+
+New accounts get the `user` role, which has only the `*.view` permissions. The
+`admin` role has all of them. To promote your first admin, then log in again:
+
+```sql
+UPDATE users SET role_slug = 'admin' WHERE email = 'you@example.com';
 ```
+
+Roles are seeded for the default tenant only. If you add tenants, call
+`db.SeedDefaultRoles` for each one.
 
 ---
 
@@ -174,7 +180,7 @@ APP_ENV=development
 
 # Multi-Tenancy
 MULTI_TENANT_ENABLED=true
-DEFAULT_TENANT_ID=your-tenant-id
+DEFAULT_TENANT_SLUG=default
 
 # Database (two-role strategy for safety)
 DB_HOST=localhost

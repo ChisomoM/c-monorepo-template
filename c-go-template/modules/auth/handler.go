@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"backend/pkg/response"
@@ -29,6 +31,10 @@ func NewHandler(service Service) Handler {
 	return &handler{service: service}
 }
 
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 // Login handles POST /api/v1/auth/login
 func (h *handler) Login(c echo.Context) error {
 	var req LoginRequest
@@ -39,7 +45,7 @@ func (h *handler) Login(c echo.Context) error {
 	db := c.Get("db").(*gorm.DB)
 
 	// Normalize email to lower-case to ensure case-insensitive matching
-	email := strings.ToLower(req.Email)
+	email := normalizeEmail(req.Email)
 
 	resp, err := h.service.Login(db, email, req.Password)
 	if err != nil {
@@ -56,14 +62,25 @@ func (h *handler) Register(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, response.Error("Invalid request"))
 	}
 
+	// Normalize email to lower-case before creating account
+	email := normalizeEmail(req.Email)
+
+	if _, err := mail.ParseAddress(email); err != nil {
+		return c.JSON(http.StatusBadRequest, response.Error("A valid email is required"))
+	}
+	// bcrypt rejects passwords longer than 72 bytes
+	if len(req.Password) < 8 || len(req.Password) > 72 {
+		return c.JSON(http.StatusBadRequest, response.Error("Password must be 8 to 72 characters"))
+	}
+
 	db := c.Get("db").(*gorm.DB)
 
-	// Normalize email to lower-case before creating account
-	email := strings.ToLower(req.Email)
-
 	resp, err := h.service.Register(db, email, req.Password, req.FirstName, req.LastName)
+	if errors.Is(err, ErrEmailTaken) {
+		return c.JSON(http.StatusConflict, response.Error("Email already registered"))
+	}
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, response.Error("Registration failed"))
+		return c.JSON(http.StatusInternalServerError, response.Error("Registration failed"))
 	}
 
 	return c.JSON(http.StatusCreated, response.Success(resp))
@@ -96,7 +113,7 @@ func (h *handler) RequestPasswordReset(c echo.Context) error {
 	db := c.Get("db").(*gorm.DB)
 
 	// Normalize email for password reset
-	email := strings.ToLower(req.Email)
+	email := normalizeEmail(req.Email)
 
 	if err := h.service.RequestPasswordReset(db, email); err != nil {
 		return c.JSON(http.StatusBadRequest, response.Error("Request failed"))
